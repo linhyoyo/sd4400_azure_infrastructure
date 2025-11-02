@@ -1,0 +1,85 @@
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: mongo-sc
+provisioner: disk.csi.azure.com
+parameters:
+  skuName: StandardSSD_LRS
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+  namespace: msa-app
+  labels:
+    name: mongo
+spec:
+  selector:
+    name: mongo
+  ports:
+    - port: 27017
+      protocol: TCP
+      targetPort: 27017
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongo-config
+  namespace: msa-app
+data:
+  MONGODB_INITDB_ROOT_USERNAME: "user"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mongo-secrets
+  namespace: msa-app
+type: Opaque
+stringData:
+  MONGODB_INITDB_ROOT_PASSWORD: "password"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongo
+  namespace: msa-app
+spec:
+  selector:
+    matchLabels:
+      name: mongo
+  serviceName: "mongo"
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        name: mongo
+    spec:
+      terminationGracePeriodSeconds: 10
+      containers:
+      - name: mongo
+        image: mongo:latest
+        ports:
+          - containerPort: 27017
+        envFrom:
+         - configMapRef:             
+               name: mongo-config
+         - secretRef:
+             name: mongo-secrets
+        volumeMounts:
+            - name: data-volume
+              mountPath: /data/db
+  volumeClaimTemplates:
+    - metadata:
+        name: data-volume
+      spec:
+        storageClassName: mongo-sc
+        accessModes:
+          - "ReadWriteOnce"
+        resources:
+          requests:
+            storage: "1Gi"
+
